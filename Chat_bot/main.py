@@ -1,63 +1,81 @@
-from click import prompt
-from groq import Groq
+import sqlite3
 from decouple import config
-from datetime import datetime
-import json
-
+from groq import Groq
+import datetime
 
 
 def query():
-    ask=input("Ask away...")
-    ask=ask.capitalize().strip()
-    p_time=datetime.now().replace(microsecond=0)
-    p_time=p_time.strftime("%Y-%m-%d %H:%M:%S")
+    while True:
+        ask=input("Ask away...")
+        ask=ask.capitalize().strip()
 
-    prompt={
-        "Prompt":ask,
-        "Time":p_time
-    }
+        if len(ask)<0:
+            print("You need to ask something")
+        
+        else:
+            break
+    return ask
 
-    if len(ask)<0:
-        print("Too short")
-    
-    else:
-        return prompt
+def llm(prompt):
+    client = Groq(
+    api_key=config('groq'),)
 
-def llm(user_prompt):
-    client=Groq(
-        api_key=config('groq')
-    )
-
-    chat_completion=client.chat.completions.create(
+    chat_completion = client.chat.completions.create(
         messages=[
             {
-                "role":"user",
-                "content":user_prompt["Prompt"]
+                "role": "user",
+                "content":prompt,
             }
         ],
         model="llama-3.3-70b-versatile",
     )
-    
-    r=chat_completion.choices[0].message.content
-    l_response={
-        "Response":r
-    }
-    return l_response
+    return chat_completion.choices[0].message.content
 
-    
-def memory():
+
+def search():
     prompt=query()
-    answer=llm(prompt)
+    with sqlite3.connect("convos.db")as conn:
+        cursor=conn.cursor()
 
-    try:
-        with open("convos.json","r")as file:
-            data=json.load(file)
-    except (FileExistsError,json.JSONDecodeError):
-        data=[]
+        cursor.execute("SELECT * FROM CONVOS where prompt LIKE ? OR response LIKE ?",
+                            (f'%{prompt}%',f'%{prompt}%'))
+        
+        results=cursor.fetchall()
+
+        if results:
+            for i in results:
+                id,prompt,response,date=i
+
+                print("Prompt:",prompt)                
+                print("Response",response)
+                print("Time",date)
+        
+        else:
+            response=llm(prompt)
+search()
 
 
-    data.append([prompt,answer])
-    with open("convos.json","w")as file:
-        json.dump(data,file,indent=4)
-    
+
+def memory():
+    question=query()
+    response=llm(question)
+    ptime=datetime.datetime.now().isoformat()
+
+    with sqlite3.connect("convos.db")as conn:
+        cursor=conn.cursor()
+
+        cursor.execute("""
+                       CREATE TABLE IF NOT EXISTS CONVOS(
+                           id INTEGER PRIMARY KEY AUTOINCREMENT,
+                           prompt TEXT NOT NULL,
+                           response TEXT NOT NULL,
+                           time TIMESTAMP
+                       )
+                       """)
+        
+        cursor.execute("INSERT INTO CONVOS(prompt,response,time) VALUES(?,?,?)",
+                       (question,response,ptime))
+        
+        conn.commit()
+
 memory()
