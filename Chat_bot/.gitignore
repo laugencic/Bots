@@ -1,2 +1,4 @@
 .env
-convos.json
+db.sqlite3
+node_modules/
+dist/
