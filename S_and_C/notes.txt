@@ -1,0 +1,5 @@
+Running an html bocument through bs returns a bs object
+use .string to get the actual value of the object
+    .get('href') to get all the links
+    .get_text() to get all the texts
+    .find_all('x') items with the tag name x
